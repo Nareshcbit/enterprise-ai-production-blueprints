@@ -1,0 +1,4 @@
+# Copy to backend.hcl (gitignored). The bucket must exist, with versioning on.
+bucket = "<your-state-bucket>"
+key    = "enterprise-ai-production-blueprints/08-argocd-features-lab/dev/terraform.tfstate"
+region = "<bucket-region>"
