@@ -4,8 +4,9 @@ A hands-on lab that turns on Argo CD's 50 features one at a time, most used
 first, on one Amazon EKS cluster. It follows the deck
 [Argo CD Features, Most Used to Least](https://nmadiraju.com/posts/argo-cd-features/).
 
-This first part builds the cluster only. Argo CD and the sample apps are
-installed by the lab steps, so each feature's change is visible on its own.
+Terraform builds the cluster. Argo CD is installed with Helm (chart 10.20.6,
+Argo CD v3.6.4) from `argocd/values-base.yaml`; later lab steps add one values
+file each, so every feature's change is visible on its own.
 
 ## What Terraform builds
 
@@ -28,5 +29,7 @@ cp terraform/envs/dev/terraform.tfvars.example terraform/envs/dev/terraform.tfva
 make check test     # tools, identity, plan-only module tests
 make apply          # shows the plan, asks for yes
 make kubeconfig     # three nodes, one per zone
+make argocd         # base Argo CD: six programs, no Dex yet, server private
+make argocd-password && make argocd-ui   # https://localhost:8080, user admin
 make destroy        # deletes load balancers and volumes first, then everything else
 ```

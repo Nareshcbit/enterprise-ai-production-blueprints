@@ -13,7 +13,11 @@ NAME   := $(call tfvar,name)
 
 TF := terraform -chdir=$(TF_DIR)
 
-.PHONY: check test init plan apply kubeconfig destroy
+# Argo CD chart pinned to one release; the lab steps assume this version.
+ARGOCD_CHART   := 10.20.6
+ARGOCD_VERSION := v3.6.4
+
+.PHONY: check test init plan apply kubeconfig argocd argocd-verify argocd-password argocd-ui destroy
 
 check: ## Tools installed, AWS identity
 	@for t in aws terraform kubectl helm; do \
@@ -39,6 +43,22 @@ apply: init ## VPC across three AZs + EKS cluster with three nodes (~15-20 min)
 kubeconfig: ## Point kubectl at the lab cluster
 	aws eks update-kubeconfig --region $(REGION) --name $(NAME)
 	kubectl get nodes -L topology.kubernetes.io/zone
+
+argocd: ## Install the base Argo CD (Helm, namespace argocd)
+	helm repo add argo https://argoproj.github.io/argo-helm >/dev/null 2>&1 || true
+	helm repo update argo >/dev/null
+	helm upgrade --install argocd argo/argo-cd --version $(ARGOCD_CHART) \
+	  --namespace argocd --create-namespace -f argocd/values-base.yaml --wait --timeout 10m
+	$(MAKE) argocd-verify
+
+argocd-verify: ## Six programs ready, no Dex yet, server private, pinned version
+	EXPECTED_VERSION=$(ARGOCD_VERSION) scripts/verify-argocd.sh
+
+argocd-password: ## Print the initial admin password
+	@kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
+
+argocd-ui: ## Open the UI at https://localhost:8080 (user admin)
+	kubectl -n argocd port-forward svc/argocd-server 8080:443
 
 destroy: ## Remove everything, in the right order
 	scripts/teardown.sh
