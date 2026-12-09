@@ -1,19 +1,17 @@
-# Wallet: a Helm chart, rendered with the dev values file.
+# The only Application applied by hand (by `make bootstrap`). It reads apps/ in
+# the platform repo and creates every other Application from there, including
+# the one that manages Argo CD itself.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: wallet
+  name: root
   namespace: argocd
 spec:
   project: default
   source:
     repoURL: https://github.com/Nareshcbit/argocd-lab-gitops
     targetRevision: main
-    path: wallet
-    helm:
-      valueFiles: [values-dev.yaml]
+    path: apps
   destination:
     server: https://kubernetes.default.svc
-    namespace: wallet
-  syncPolicy:
-    syncOptions: [CreateNamespace=true]
+    namespace: argocd

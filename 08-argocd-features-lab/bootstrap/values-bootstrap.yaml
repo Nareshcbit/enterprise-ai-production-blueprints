@@ -1,0 +1,9 @@
+# First install only. After bootstrap, Argo CD's settings live in the platform
+# repo (argocd-lab-gitops/argocd/) and the `argocd` app applies them.
+# Keep these two lines in step with argocd-lab-gitops/argocd/values-base.yaml
+# so the first sync doesn't leave Dex or a public Service behind.
+server:
+  service:
+    type: ClusterIP
+dex:
+  enabled: false

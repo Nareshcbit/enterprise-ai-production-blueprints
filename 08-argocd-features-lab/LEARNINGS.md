@@ -3,6 +3,56 @@
 What we hit while building this lab, why it happened, and what we do now.
 Newest first. Add an entry whenever something surprises you.
 
+## Layout: the enterprise way
+
+### Settings applied from a laptop don't follow Git
+- **What happened:** Argo CD's values and the three Application files lived in this repo and went in with `make argocd` / `make apps`. Argo CD never read them, so a change here did nothing until someone ran `make`, and nothing showed who changed Argo CD or when.
+- **Now:** three layers.
+  - Terraform builds the cluster.
+  - `make bootstrap` runs once: it installs Argo CD, creates the repo secrets and the `root` app.
+  - `argocd-lab-gitops` holds everything else. `apps/` has one Application each, including `argocd` itself. `argocd/` has Argo CD's values.
+  - A feature step is now a commit there, then `make sync`.
+
+### Handing a Helm install over to Argo CD
+- **The `argocd` app installs the chart:** the argo-cd chart plus `$values/argocd/*.yaml` (multiple sources: the chart repo, plus a `ref: values` source for this Git repo). `releaseName: argocd` keeps every object name the same as the Helm install.
+- **Check first:**
+  - Before the first sync, `helm template … | kubectl diff --server-side` against the live install showed one difference: the `argocd-redis-secret-init` hook Job. Argo CD runs Helm hooks as sync hooks.
+  - The Job only creates the Redis password if it's missing, so the handover changed nothing that was running.
+- **`ServerSideApply=true`:** Argo CD's own CRDs are bigger than the annotation size limit that client-side apply needs.
+- **Then:** `make bootstrap` deletes Helm's release record (`sh.helm.release.v1.argocd.*` secrets). The objects stay, and `helm list` stops showing a release someone could `helm upgrade` by mistake.
+
+### The bootstrap must not undo Git's settings
+- **Risk:** re-running `helm upgrade` with the small bootstrap values on a running cluster would turn the terminal back off until the next sync of `argocd`.
+- **Now:** `scripts/bootstrap.sh` skips the install when `argocd-server` already exists. `bootstrap/values-bootstrap.yaml` repeats only the two base settings (Dex off, `ClusterIP`), so a fresh first sync leaves nothing behind.
+
+### Waiting for a sync: watch `operation`, not health
+- `scripts/sync.sh` waits until the controller removes `.operation` from the Application, then reads `status.operationState.phase`. Waiting for `Healthy` hung when a sync failed, because the app stayed `Missing`.
+
+## Logs and terminal (feature 30)
+
+### The Logs tab shows only what the app writes
+- **What happened:** the Logs tab looked empty.
+- **Why:** it streams the container's stdout/stderr, the same as `kubectl logs`. The echo server logs once at start-up and then once per request, and nothing was calling it.
+- **Now:** `make traffic` sends 20 requests to wallet and inventory from a temporary curl pod, so the logs show `"GET / HTTP/1.1" 200` lines.
+- **Where:** in the app's tree, click the **pod** (not the Deployment), then open the Logs tab. `role:admin` can read logs; other roles need `logs, get`.
+
+### The web terminal is off by default, and one chart value turns on both halves
+- **What it is:** a shell inside a running container, opened from the pod's Terminal tab: the same as `kubectl exec -it <pod> -- sh`, but through Argo CD's login and RBAC.
+- **Off by default:** anyone allowed `exec, create` can run commands inside that pod, including production pods.
+- **Turning it on:**
+  - `configs.cm.exec.enabled: true` (`argocd-lab-gitops/argocd/values-terminal.yaml`).
+  - With the Helm chart, that same value also adds `create pods/exec` to the argocd-server ClusterRole. Without it, the setting is on but the server isn't allowed to open the shell.
+  - `role:admin` already includes `exec, create`. Other roles need `p, <role>, exec, create, <project>/<app>, allow`.
+- **Check:** `make terminal-verify`.
+
+### The terminal needs a shell inside the container
+- **What happened:** with exec on, opening a shell in the wallet pod failed with `exec: "sh": executable file not found in $PATH`.
+- **Why:** `hashicorp/http-echo` is a single binary with no shell. Argo CD tries `bash`, then `sh`, and finds neither. Distroless and scratch images behave the same way, which is a security plus in production.
+- **Options:**
+  - use an image that has a shell (busybox `httpd` returns the same text and logs each request);
+  - add a shell-capable sidecar;
+  - use `kubectl debug` with an ephemeral container (not available from the Argo CD UI).
+
 ## Applications and syncing
 
 ### How a sync actually starts
@@ -21,7 +71,7 @@ Newest first. Add an entry whenever something surprises you.
 ### A manual sync ignores the app's saved sync options
 - **What happened:** the first sync of `wallet` and `inventory` failed with `namespaces "wallet" not found`, even though both apps set `CreateNamespace=true`. `addons` worked, because its folder creates its own namespace.
 - **Why:** a sync started through `operation` uses only the options in the request. The CLI and UI copy the app's `spec.syncPolicy.syncOptions` into the request for you. A raw patch doesn't.
-- **Now:** `make apps-sync` reads each app's `syncOptions` and puts them in the request.
+- **Now:** `scripts/sync.sh` (`make sync APP=...`) reads each app's `syncOptions` and puts them in the request.
 
 ### Creating an Application doesn't deploy it
 - **What happened:** after `kubectl apply -f argocd/apps/`, all three apps showed **OutOfSync** / **Missing**, and nothing ran.
@@ -70,6 +120,11 @@ Newest first. Add an entry whenever something surprises you.
 - **Now:** that repo's `user.email` is the no-reply address `<id>+Nareshcbit@users.noreply.github.com`.
 
 ## Access to the UI
+
+### A Helm upgrade breaks the port-forward
+- **What happened:** after a Helm upgrade turned on the terminal, https://localhost:8080 stopped answering, and the port-forward log said `lost connection to pod`.
+- **Why:** `kubectl port-forward svc/...` picks one pod when it starts. The upgrade replaced the argocd-server pod, so the tunnel pointed at a pod that no longer existed.
+- **Now:** after any change that restarts argocd-server (a sync of the `argocd` app), run `make argocd-ui` again.
 
 ### Argo CD is private on purpose
 - **What:** `argocd-server` is `ClusterIP`. Reach it with `make argocd-ui` (port-forward to https://localhost:8080). Expect a self-signed certificate warning.
