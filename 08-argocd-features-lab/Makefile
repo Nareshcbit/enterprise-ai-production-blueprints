@@ -20,7 +20,7 @@ TF := terraform -chdir=$(TF_DIR)
 ARGOCD_CHART   := 10.20.6
 ARGOCD_VERSION := v3.6.4
 
-.PHONY: check test init plan apply kubeconfig bootstrap sync verify argocd-verify gitops-verify apps-verify terminal-verify argocd-password argocd-ui traffic destroy
+.PHONY: check test init plan apply kubeconfig bootstrap sync verify argocd-verify gitops-verify apps-verify terminal-verify appset-verify argocd-password argocd-ui traffic destroy
 
 check: ## Tools installed, AWS identity
 	@for t in aws terraform kubectl helm; do \
@@ -54,7 +54,7 @@ bootstrap: ## One time: install Argo CD, repo access, root app; then Git drives 
 sync: ## Manual sync after a commit to the platform repo: make sync APP="root argocd"
 	scripts/sync.sh $(APP)
 
-verify: argocd-verify gitops-verify apps-verify terminal-verify ## Every check below
+verify: argocd-verify gitops-verify apps-verify terminal-verify appset-verify ## Every check below
 
 argocd-verify: ## Six programs ready, no Dex yet, server private, pinned version
 	EXPECTED_VERSION=$(ARGOCD_VERSION) scripts/verify-argocd.sh
@@ -67,6 +67,9 @@ apps-verify: ## wallet, inventory, addons Synced and Healthy, objects running
 
 terminal-verify: ## Feature 30: web terminal on, admin may exec, server may create pods/exec
 	scripts/verify-terminal.sh
+
+appset-verify: ## Feature 16: tenants ApplicationSet made one app per platform-config/tenants/ folder
+	scripts/verify-appset.sh
 
 argocd-password: ## Print the initial admin password
 	@kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
