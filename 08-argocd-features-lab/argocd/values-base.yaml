@@ -1,0 +1,18 @@
+# Base Argo CD install: the lab's starting point (Tier 1).
+# Later lab steps add one values file each (SSO, HA, notifications, ...),
+# so every feature's change shows up as its own diff.
+
+global:
+  # Spread the base pods across the three AZs where possible.
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: ScheduleAnyway
+
+server:
+  service:
+    type: ClusterIP # private: reach it with `make argocd-ui`
+
+# Dex arrives with the SSO step (feature 11). Until then, the local admin login.
+dex:
+  enabled: false
