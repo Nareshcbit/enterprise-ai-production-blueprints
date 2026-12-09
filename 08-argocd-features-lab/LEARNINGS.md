@@ -66,8 +66,9 @@ Newest first. Add an entry whenever something surprises you.
 ### The terminal needs a shell inside the container
 - **What happened:** with exec on, opening a shell in the wallet pod failed with `exec: "sh": executable file not found in $PATH`.
 - **Why:** `hashicorp/http-echo` is a single binary with no shell. Argo CD tries `bash`, then `sh`, and finds neither. Distroless and scratch images behave the same way, which is a security plus in production.
-- **Options:**
-  - use an image that has a shell (busybox `httpd` returns the same text and logs each request);
+- **Now:** wallet and inventory run `busybox:1.37` with `httpd -f -vv` (in `wallet-deploy` and `inventory-deploy`). It returns the same text, logs each request (`url:/`, `response:200`), and has `sh`. `make terminal-verify` checks that a shell opens in both.
+- **Other options:**
+  - use an image that has a shell;
   - add a shell-capable sidecar;
   - use `kubectl debug` with an ephemeral container (not available from the Argo CD UI).
 

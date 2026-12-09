@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks the web terminal (feature 30): turned on in argocd-cm, the admin role
-# may exec, and the Argo CD server's service account may create pods/exec.
+# may exec, the Argo CD server's service account may create pods/exec, and the
+# app containers have a shell for the terminal to open.
 set -euo pipefail
 
 NS=argocd
@@ -16,5 +17,9 @@ can="$(kubectl -n "$NS" exec deploy/argocd-server -- argocd admin settings rbac 
 
 sa_can="$(kubectl auth can-i create pods --subresource=exec -n wallet --as="system:serviceaccount:$NS:argocd-server" || true)"
 [ "$sa_can" = "yes" ] && ok "argocd-server service account may create pods/exec" || bad "argocd-server service account may create pods/exec (got '$sa_can')"
+
+for app in wallet inventory; do
+  kubectl -n "$app" exec "deploy/$app" -- sh -c true >/dev/null 2>&1 && ok "$app container has a shell (sh)" || bad "$app container has a shell (sh)"
+done
 
 exit "$fail"
