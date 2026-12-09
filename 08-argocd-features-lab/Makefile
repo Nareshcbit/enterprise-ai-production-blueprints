@@ -17,7 +17,7 @@ TF := terraform -chdir=$(TF_DIR)
 ARGOCD_CHART   := 10.20.6
 ARGOCD_VERSION := v3.6.4
 
-.PHONY: check test init plan apply kubeconfig argocd argocd-verify argocd-password argocd-ui destroy
+.PHONY: check test init plan apply kubeconfig argocd argocd-verify argocd-password argocd-ui apps apps-sync apps-verify destroy
 
 check: ## Tools installed, AWS identity
 	@for t in aws terraform kubectl helm; do \
@@ -59,6 +59,24 @@ argocd-password: ## Print the initial admin password
 
 argocd-ui: ## Open the UI at https://localhost:8080 (user admin)
 	kubectl -n argocd port-forward svc/argocd-server 8080:443
+
+apps: ## Create the wallet, inventory and addons Applications, then sync them once
+	kubectl apply -f argocd/apps/
+	$(MAKE) apps-sync
+	$(MAKE) apps-verify
+
+apps-sync: ## Manual sync of all three apps (no auto-sync yet: that is feature 8)
+	@# A sync started this way must carry the app's syncOptions (e.g. CreateNamespace) itself.
+	@for app in wallet inventory addons; do \
+	  opts=$$(kubectl -n argocd get application $$app -o jsonpath='{.spec.syncPolicy.syncOptions}'); \
+	  kubectl -n argocd patch application $$app --type merge \
+	    -p "{\"operation\":{\"initiatedBy\":{\"username\":\"make\"},\"sync\":{\"syncOptions\":$${opts:-[]},\"syncStrategy\":{\"hook\":{}}}}}" >/dev/null; \
+	  echo "sync started: $$app"; done
+	@for app in wallet inventory addons; do \
+	  kubectl -n argocd wait application $$app --for=jsonpath='{.status.health.status}'=Healthy --timeout=5m >/dev/null; done
+
+apps-verify: ## Each app Synced and Healthy, its objects running
+	scripts/verify-apps.sh
 
 destroy: ## Remove everything, in the right order
 	scripts/teardown.sh

@@ -1,0 +1,15 @@
+# Platform add-ons: plain YAML. The folder creates its own namespace (platform).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: addons
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Nareshcbit/argocd-lab-gitops
+    targetRevision: main
+    path: addons
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: platform

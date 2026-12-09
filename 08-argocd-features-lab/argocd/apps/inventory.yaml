@@ -1,0 +1,17 @@
+# Inventory: a Kustomize overlay for dev.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: inventory
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Nareshcbit/argocd-lab-gitops
+    targetRevision: main
+    path: inventory/overlays/dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: inventory
+  syncPolicy:
+    syncOptions: [CreateNamespace=true]
