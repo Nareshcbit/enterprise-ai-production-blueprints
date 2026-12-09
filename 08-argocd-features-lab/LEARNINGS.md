@@ -3,6 +3,34 @@
 What we hit while building this lab, why it happened, and what we do now.
 Newest first. Add an entry whenever something surprises you.
 
+## Auto-sync (feature 8)
+
+### What each part of the policy does
+- **`automated`:** a new commit deploys without anyone clicking Sync.
+  - Wallet `1.3 → 1.4` (one commit to `wallet-deploy`) was answering `wallet 1.4` 140 s after the push.
+  - The app's last operation shows `initiatedBy: {automated: true}`.
+- **`selfHeal: true`:** a hand edit is put back.
+  - `kubectl scale deploy wallet --replicas=3` went back to 1 in a few seconds.
+  - A scale to 3 left over from before auto-sync was fixed as soon as the policy arrived.
+  - Without it, `automated` only reacts to new commits, and drift stays until the next one.
+- **`prune: false`:** when a file leaves Git, its resource stays and the app shows OutOfSync until a person prunes it.
+  - This is the deck's starting setting ("auto-sync without prune"). A bad merge or a moved folder can't delete running workloads.
+  - The same goes for `root`: deleting a file in `apps/` never deletes an app by itself.
+
+### Argo CD's own app stays manual
+- **What:** `apps/argocd.yaml` has no `automated`. A commit to `argocd/` (a new feature, a chart upgrade) waits until `make sync APP=argocd`.
+- **Why:** a self-syncing Argo CD can break its own UI and API from one bad commit, and then nobody can roll back from the UI. Many enterprises auto-sync it with guardrails (sync windows, a separate project). The lab keeps it manual.
+
+### Auto-sync waits for Git polling
+- **What:**
+  - After a push, apps change within the repo-server's poll (about 3 minutes; 140 s observed).
+  - A Git webhook (feature 21) makes it seconds.
+  - `kubectl annotate application <app> argocd.argoproj.io/refresh=normal` forces a re-read now. That is a refresh, not a sync: auto-sync does the rest.
+- **How it cascaded:** after `root` got `automated`, one refresh of `root` made it apply the new specs. `appsets` then re-applied the ApplicationSet, which updated every `tenant-*` app, all within 6 s, with no manual sync.
+
+### Where the root's policy lives
+- **What:** `root` is not in `platform-config`, so its `automated` block is in `bootstrap/root-app.yaml`. That means one `kubectl apply -f bootstrap/root-app.yaml` (or `make bootstrap`). Every other app's policy is in Git.
+
 ## ApplicationSet (feature 16)
 
 ### One folder = one tenant: the Git directory generator

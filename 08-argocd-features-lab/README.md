@@ -42,8 +42,9 @@ cp bootstrap/github-app.env.example bootstrap/github-app.env   # GitHub App IDs 
 make bootstrap      # install Argo CD once, repo access, root app, hand over to Git
 make argocd-password && make argocd-ui   # https://localhost:8080, user admin
 
-# Every change after that: commit to platform-config (or a team repo), then
-make sync APP="root argocd"   # or wallet, inventory, addons, appsets, tenant-<name>
+# Every change after that: commit to platform-config (or a team repo).
+# Apps sync on their own within ~3 min (auto-sync). Only Argo CD itself waits:
+make sync APP=argocd
 make verify                   # all checks
 make destroy        # deletes load balancers and volumes first, then everything else
 ```
