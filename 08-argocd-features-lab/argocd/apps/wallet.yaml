@@ -1,0 +1,19 @@
+# Wallet: a Helm chart, rendered with the dev values file.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: wallet
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Nareshcbit/argocd-lab-gitops
+    targetRevision: main
+    path: wallet
+    helm:
+      valueFiles: [values-dev.yaml]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: wallet
+  syncPolicy:
+    syncOptions: [CreateNamespace=true]

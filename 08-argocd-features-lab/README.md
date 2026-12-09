@@ -33,3 +33,7 @@ make argocd         # base Argo CD: six programs, no Dex yet, server private
 make argocd-password && make argocd-ui   # https://localhost:8080, user admin
 make destroy        # deletes load balancers and volumes first, then everything else
 ```
+
+## Learnings
+
+What surprised us while building the lab, and what we do now: [LEARNINGS.md](LEARNINGS.md).
