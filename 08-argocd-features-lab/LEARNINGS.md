@@ -3,6 +3,24 @@
 What we hit while building this lab, why it happened, and what we do now.
 Newest first. Add an entry whenever something surprises you.
 
+## Layout: three repos, like the deck
+
+### One repo per owner
+- **What:** `argocd-lab-gitops` was renamed to `platform-config` (the platform team's repo: `argocd/`, `apps/`, `addons/`). `wallet/` and `inventory/` moved to `wallet-deploy` and `inventory-deploy`.
+- **Why:** each team owns its repo. The wallet team can't edit Argo CD's settings, and a change to Argo CD's settings is reviewed by the platform team. AppProjects (feature 13) fence each team to its own repo.
+- **How:**
+  - `git subtree split -P wallet` kept each folder's history in its new repo.
+  - Renaming kept `platform-config`'s history and the GitHub App installation, and GitHub redirects the old URL.
+  - The apps then point at `repoURL: …/wallet-deploy`, `path: .` and `…/inventory-deploy`, `path: overlays/dev`.
+
+### New repos must be added to the GitHub App by hand
+- **What happened:** `PUT /user/installations/{id}/repositories/{repo_id}` with the `gh` login returned `403 You do not have permission to modify this app`.
+- **Why:** adding a repo to an installation needs the owner's browser session (or a user token from the App's own OAuth flow), not a `gh` CLI token.
+- **Now:**
+  - Add each new repo at **GitHub → Settings → Applications → argocd-lab-nareshcbit → Configure → Repository access**, then sync.
+  - The credential template (`https://github.com/Nareshcbit` prefix) needs no change.
+  - `bootstrap/github-app.env` lists every repo in `REPO_URLS`.
+
 ## Layout: the enterprise way
 
 ### Settings applied from a laptop don't follow Git
@@ -124,7 +142,12 @@ Newest first. Add an entry whenever something surprises you.
 ### A Helm upgrade breaks the port-forward
 - **What happened:** after a Helm upgrade turned on the terminal, https://localhost:8080 stopped answering, and the port-forward log said `lost connection to pod`.
 - **Why:** `kubectl port-forward svc/...` picks one pod when it starts. The upgrade replaced the argocd-server pod, so the tunnel pointed at a pod that no longer existed.
-- **Now:** after any change that restarts argocd-server (a sync of the `argocd` app), run `make argocd-ui` again.
+- **Now:** `make argocd-ui` reconnects by itself (a loop around `kubectl port-forward`).
+
+### The port-forward also drops when nothing restarted
+- **What happened:** https://localhost:8080 stopped answering twice more, with `lost connection to pod`, while the argocd-server pod had been running for 88 minutes with no restarts.
+- **Why:** kubectl 1.30+ (we run 1.37) port-forwards over WebSockets by default, and those connections close when idle or under load.
+- **Now:** `make argocd-ui` sets `KUBECTL_PORT_FORWARD_WEBSOCKETS=false` (the older SPDY transport) and reconnects in a loop. An ALB with SSO (a later step) removes the need for a port-forward.
 
 ### Argo CD is private on purpose
 - **What:** `argocd-server` is `ClusterIP`. Reach it with `make argocd-ui` (port-forward to https://localhost:8080). Expect a self-signed certificate warning.
