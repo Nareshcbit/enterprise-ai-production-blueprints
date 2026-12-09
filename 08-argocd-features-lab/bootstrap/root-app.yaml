@@ -7,7 +7,7 @@ metadata:
   name: root
   namespace: argocd
 spec:
-  project: default
+  project: platform
   source:
     repoURL: https://github.com/Nareshcbit/platform-config
     targetRevision: main

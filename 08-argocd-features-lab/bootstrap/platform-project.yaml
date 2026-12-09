@@ -1,0 +1,19 @@
+# Bootstrap copy of platform-config/projects/platform.yaml: root and the
+# `projects` app live in this project, so it must exist before they sync.
+# After that, the `projects` app manages it from Git (keep the two in step).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+spec:
+  description: Platform team - Argo CD, add-ons, projects, tenant namespaces
+  sourceRepos:
+    - https://github.com/Nareshcbit/platform-config
+    - https://argoproj.github.io/argo-helm
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "*"
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"
