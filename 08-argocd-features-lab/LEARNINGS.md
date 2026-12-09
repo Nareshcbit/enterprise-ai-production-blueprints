@@ -3,6 +3,36 @@
 What we hit while building this lab, why it happened, and what we do now.
 Newest first. Add an entry whenever something surprises you.
 
+## ApplicationSet (feature 16)
+
+### One folder = one tenant: the Git directory generator
+- **What:** `platform-config/appsets/tenants.yaml` uses a `git` generator with `directories: [tenants/*]`. Each folder becomes an Application `tenant-<folder>`. It creates the namespace `<folder>` with a ResourceQuota and a LimitRange.
+- **How it was tried:**
+  - It started with `payments` and `search`.
+  - Then one commit added `tenants/reporting`, with no Application file and no `kubectl`, and `tenant-reporting` appeared by itself.
+  - A probe pod in `search` with no resources set got the defaults (`requests: 50m / 64Mi`, `limits: 128Mi`).
+- **Why it beats hand-written Applications:** onboarding a team is a reviewed folder, not a new Application file. All tenants share one template, so a change to it (for example, a NetworkPolicy for everyone) lands on every tenant at once.
+
+### The generator polls Git; it doesn't watch it
+- **What happened:** after pushing `tenants/reporting`, the app appeared after 144 s.
+- **Why:**
+  - The ApplicationSet controller re-reads the Git generator about every 3 minutes (`requeueAfterSeconds`, default 180).
+  - A Git webhook (feature 21) makes it immediate.
+  - For a one-off, annotate the ApplicationSet with `argocd.argoproj.io/application-set-refresh=true`.
+
+### Generated apps still wait for a sync
+- **What happened:** `tenant-payments` and `tenant-search` appeared as **OutOfSync / Missing**.
+- **Why:** the ApplicationSet creates the Application objects, but our template has no `syncPolicy.automated`, so nothing deploys until a sync. That stays true until auto-sync (feature 8).
+- **Now:** `make sync APP="tenant-payments tenant-search"`.
+
+### Where the ApplicationSet itself comes from
+- **The chain:** `root` → the `appsets` app (`platform-config/apps/appsets.yaml`) → applies `appsets/` → ApplicationSet `tenants` → `tenant-*` apps.
+- **Why a separate `appsets` app:** `root` could apply the ApplicationSet directly, but a separate app gives ApplicationSets their own sync, history and later their own project. Changing the template is a platform-team decision.
+
+### Offboarding deletes the namespace: on purpose, and carefully
+- **What:** the template adds `resources-finalizer.argocd.argoproj.io` to every generated app. Removing a tenant folder makes the ApplicationSet delete `tenant-<folder>`, and the finalizer deletes everything that app created, the namespace included.
+- **Guard:** a mistaken folder delete in `platform-config` removes a team's namespace. Review deletions in `tenants/` like a production change. To keep resources when an app is deleted, set `syncPolicy.preserveResourcesOnDeletion: true` on the ApplicationSet.
+
 ## Layout: three repos, like the deck
 
 ### One repo per owner
