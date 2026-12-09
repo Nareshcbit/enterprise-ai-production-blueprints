@@ -1,5 +1,7 @@
 # Project 8 (Argo CD features lab on EKS): run from this folder (08-argocd-features-lab).
-#   make check test apply kubeconfig      Teardown: make destroy
+#   make check test apply kubeconfig bootstrap      Teardown: make destroy
+# After bootstrap, Argo CD and the apps change only through the platform repo
+# (argocd-lab-gitops): commit there, then `make sync APP=...`.
 # Each terraform target shows its plan and asks for "yes" before changing anything.
 
 TF_DIR  := terraform/envs/dev
@@ -13,11 +15,12 @@ NAME   := $(call tfvar,name)
 
 TF := terraform -chdir=$(TF_DIR)
 
-# Argo CD chart pinned to one release; the lab steps assume this version.
+# Argo CD chart for the first install only; after bootstrap the version lives
+# in the platform repo (argocd-lab-gitops/apps/argocd.yaml).
 ARGOCD_CHART   := 10.20.6
 ARGOCD_VERSION := v3.6.4
 
-.PHONY: check test init plan apply kubeconfig argocd argocd-verify argocd-password argocd-ui apps apps-sync apps-verify destroy
+.PHONY: check test init plan apply kubeconfig bootstrap sync verify argocd-verify gitops-verify apps-verify terminal-verify argocd-password argocd-ui traffic destroy
 
 check: ## Tools installed, AWS identity
 	@for t in aws terraform kubectl helm; do \
@@ -44,39 +47,36 @@ kubeconfig: ## Point kubectl at the lab cluster
 	aws eks update-kubeconfig --region $(REGION) --name $(NAME)
 	kubectl get nodes -L topology.kubernetes.io/zone
 
-argocd: ## Install the base Argo CD (Helm, namespace argocd)
-	helm repo add argo https://argoproj.github.io/argo-helm >/dev/null 2>&1 || true
-	helm repo update argo >/dev/null
-	helm upgrade --install argocd argo/argo-cd --version $(ARGOCD_CHART) \
-	  --namespace argocd --create-namespace -f argocd/values-base.yaml --wait --timeout 10m
-	$(MAKE) argocd-verify
+bootstrap: ## One time: install Argo CD, repo access, root app; then Git drives everything
+	ARGOCD_CHART=$(ARGOCD_CHART) scripts/bootstrap.sh
+	$(MAKE) verify
+
+sync: ## Manual sync after a commit to the platform repo: make sync APP="root argocd"
+	scripts/sync.sh $(APP)
+
+verify: argocd-verify gitops-verify apps-verify terminal-verify ## Every check below
 
 argocd-verify: ## Six programs ready, no Dex yet, server private, pinned version
 	EXPECTED_VERSION=$(ARGOCD_VERSION) scripts/verify-argocd.sh
 
+gitops-verify: ## Root app owns every app; Argo CD manages itself from Git
+	scripts/verify-gitops.sh
+
+apps-verify: ## wallet, inventory, addons Synced and Healthy, objects running
+	scripts/verify-apps.sh
+
+terminal-verify: ## Feature 30: web terminal on, admin may exec, server may create pods/exec
+	scripts/verify-terminal.sh
+
 argocd-password: ## Print the initial admin password
 	@kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
 
-argocd-ui: ## Open the UI at https://localhost:8080 (user admin)
+argocd-ui: ## Open the UI at https://localhost:8080 (user admin); rerun after Argo CD restarts
 	kubectl -n argocd port-forward svc/argocd-server 8080:443
 
-apps: ## Create the wallet, inventory and addons Applications, then sync them once
-	kubectl apply -f argocd/apps/
-	$(MAKE) apps-sync
-	$(MAKE) apps-verify
-
-apps-sync: ## Manual sync of all three apps (no auto-sync yet: that is feature 8)
-	@# A sync started this way must carry the app's syncOptions (e.g. CreateNamespace) itself.
-	@for app in wallet inventory addons; do \
-	  opts=$$(kubectl -n argocd get application $$app -o jsonpath='{.spec.syncPolicy.syncOptions}'); \
-	  kubectl -n argocd patch application $$app --type merge \
-	    -p "{\"operation\":{\"initiatedBy\":{\"username\":\"make\"},\"sync\":{\"syncOptions\":$${opts:-[]},\"syncStrategy\":{\"hook\":{}}}}}" >/dev/null; \
-	  echo "sync started: $$app"; done
-	@for app in wallet inventory addons; do \
-	  kubectl -n argocd wait application $$app --for=jsonpath='{.status.health.status}'=Healthy --timeout=5m >/dev/null; done
-
-apps-verify: ## Each app Synced and Healthy, its objects running
-	scripts/verify-apps.sh
+traffic: ## Send 20 requests to wallet and inventory, so their pod logs show something
+	kubectl run traffic --rm -i --restart=Never --quiet --image=curlimages/curl:8.11.1 -- \
+	  sh -c 'for i in $$(seq 20); do curl -s wallet.wallet; curl -s inventory.inventory; sleep 0.5; done'
 
 destroy: ## Remove everything, in the right order
 	scripts/teardown.sh

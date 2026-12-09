@@ -4,9 +4,17 @@ A hands-on lab that turns on Argo CD's 50 features one at a time, most used
 first, on one Amazon EKS cluster. It follows the deck
 [Argo CD Features, Most Used to Least](https://nmadiraju.com/posts/argo-cd-features/).
 
-Terraform builds the cluster. Argo CD is installed with Helm (chart 10.20.6,
-Argo CD v3.6.4) from `argocd/values-base.yaml`; later lab steps add one values
-file each, so every feature's change is visible on its own.
+It is laid out the way enterprises run Argo CD, in three layers:
+
+| Layer | Where | Changed by | Applied by |
+|---|---|---|---|
+| Infra: VPC, EKS, nodes | this folder, `terraform/` | a pull request here | `make apply` (Terraform) |
+| Bootstrap: install Argo CD once, repo access, the `root` app | this folder, `bootstrap/` + `make bootstrap` | rarely | `make bootstrap`, once per cluster |
+| Platform: Argo CD's own settings, every Application | [`argocd-lab-gitops`](https://github.com/Nareshcbit/argocd-lab-gitops): `argocd/`, `apps/` | a commit there | Argo CD itself (the `root` and `argocd` apps) |
+| Apps: wallet, inventory, add-ons | `argocd-lab-gitops`: `wallet/`, `inventory/`, `addons/` | a commit there | Argo CD |
+
+After bootstrap nothing about Argo CD is applied by hand: a lab step that turns
+on a feature is a commit to `argocd-lab-gitops`, then a sync.
 
 ## What Terraform builds
 
@@ -29,8 +37,13 @@ cp terraform/envs/dev/terraform.tfvars.example terraform/envs/dev/terraform.tfva
 make check test     # tools, identity, plan-only module tests
 make apply          # shows the plan, asks for yes
 make kubeconfig     # three nodes, one per zone
-make argocd         # base Argo CD: six programs, no Dex yet, server private
+cp bootstrap/github-app.env.example bootstrap/github-app.env   # GitHub App IDs + key path
+make bootstrap      # install Argo CD once, repo access, root app, hand over to Git
 make argocd-password && make argocd-ui   # https://localhost:8080, user admin
+
+# Every change after that: commit to argocd-lab-gitops, then
+make sync APP="root argocd"   # or wallet, inventory, addons
+make verify                   # all checks
 make destroy        # deletes load balancers and volumes first, then everything else
 ```
 
