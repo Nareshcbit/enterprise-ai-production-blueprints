@@ -10,11 +10,12 @@ It is laid out the way enterprises run Argo CD, in three layers:
 |---|---|---|---|
 | Infra: VPC, EKS, nodes | this folder, `terraform/` | a pull request here | `make apply` (Terraform) |
 | Bootstrap: install Argo CD once, repo access, the `root` app | this folder, `bootstrap/` + `make bootstrap` | rarely | `make bootstrap`, once per cluster |
-| Platform: Argo CD's own settings, every Application | [`argocd-lab-gitops`](https://github.com/Nareshcbit/argocd-lab-gitops): `argocd/`, `apps/` | a commit there | Argo CD itself (the `root` and `argocd` apps) |
-| Apps: wallet, inventory, add-ons | `argocd-lab-gitops`: `wallet/`, `inventory/`, `addons/` | a commit there | Argo CD |
+| Platform: Argo CD's own settings, every Application, add-ons | [`platform-config`](https://github.com/Nareshcbit/platform-config): `argocd/`, `apps/`, `addons/` | the platform team | Argo CD itself (the `root` and `argocd` apps) |
+| Apps: one repo per team | [`wallet-deploy`](https://github.com/Nareshcbit/wallet-deploy) (Helm), [`inventory-deploy`](https://github.com/Nareshcbit/inventory-deploy) (Kustomize) | each app team | Argo CD (the `wallet` and `inventory` apps) |
 
 After bootstrap nothing about Argo CD is applied by hand: a lab step that turns
-on a feature is a commit to `argocd-lab-gitops`, then a sync.
+on a feature is a commit to `platform-config`, then a sync. The repo names
+match the deck.
 
 ## What Terraform builds
 
@@ -41,7 +42,7 @@ cp bootstrap/github-app.env.example bootstrap/github-app.env   # GitHub App IDs 
 make bootstrap      # install Argo CD once, repo access, root app, hand over to Git
 make argocd-password && make argocd-ui   # https://localhost:8080, user admin
 
-# Every change after that: commit to argocd-lab-gitops, then
+# Every change after that: commit to platform-config (or a team repo), then
 make sync APP="root argocd"   # or wallet, inventory, addons
 make verify                   # all checks
 make destroy        # deletes load balancers and volumes first, then everything else

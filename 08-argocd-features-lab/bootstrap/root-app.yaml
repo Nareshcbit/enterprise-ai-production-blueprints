@@ -9,7 +9,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/Nareshcbit/argocd-lab-gitops
+    repoURL: https://github.com/Nareshcbit/platform-config
     targetRevision: main
     path: apps
   destination:

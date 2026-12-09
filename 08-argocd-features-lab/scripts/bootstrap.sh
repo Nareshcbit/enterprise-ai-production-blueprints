@@ -28,7 +28,7 @@ install_argocd_once() {
 }
 
 give_repo_access() {
-  step "Repo access: GitHub App credential template + the platform repo"
+  step "Repo access: GitHub App credential template + platform-config, wallet-deploy, inventory-deploy"
   kubectl -n "$NS" create secret generic github-app-creds \
     --from-literal=type=git --from-literal=url="$GITHUB_OWNER_URL" \
     --from-literal=githubAppID="$GITHUB_APP_ID" \
@@ -36,14 +36,19 @@ give_repo_access() {
     --from-file=githubAppPrivateKey="$GITHUB_APP_KEY" \
     --dry-run=client -o yaml |
     kubectl label --local -f - argocd.argoproj.io/secret-type=repo-creds -o yaml | kubectl apply -f -
-  kubectl -n "$NS" create secret generic repo-argocd-lab-gitops \
-    --from-literal=type=git --from-literal=url="$GITOPS_REPO_URL" \
-    --dry-run=client -o yaml |
-    kubectl label --local -f - argocd.argoproj.io/secret-type=repository -o yaml | kubectl apply -f -
+  # One repository secret per repo: it inherits the App login by URL prefix and
+  # makes the repo show under Settings > Repositories with a connection status.
+  local url
+  for url in $REPO_URLS; do
+    kubectl -n "$NS" create secret generic "repo-${url##*/}" \
+      --from-literal=type=git --from-literal=url="$url" \
+      --dry-run=client -o yaml |
+      kubectl label --local -f - argocd.argoproj.io/secret-type=repository -o yaml | kubectl apply -f -
+  done
 }
 
 create_root_and_sync() {
-  step "Root Application: reads apps/ in the platform repo"
+  step "Root Application: reads apps/ in platform-config"
   kubectl apply -f "$PROJECT_DIR/bootstrap/root-app.yaml"
   "$PROJECT_DIR/scripts/sync.sh" root
   step "Argo CD takes over its own install, then the apps deploy"

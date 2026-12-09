@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Checks the enterprise layout: one root Application (applied at bootstrap) owns
-# every other Application, and Argo CD manages its own install from Git.
+# every other Application, Argo CD manages its own install from Git, and each
+# team's app comes from its own repo (platform-config, wallet-deploy, inventory-deploy).
 set -euo pipefail
 
 NS=argocd
-GITOPS_REPO=https://github.com/Nareshcbit/argocd-lab-gitops
+OWNER_URL=https://github.com/Nareshcbit
+GITOPS_REPO=$OWNER_URL/platform-config
 fail=0
 ok()  { printf '  ok    %s\n' "$1"; }
 bad() { printf '  FAIL  %s\n' "$1"; fail=1; }
@@ -24,5 +26,15 @@ done
 
 server_tracking="$(kubectl -n "$NS" get deploy argocd-server -o jsonpath='{.metadata.annotations.argocd\.argoproj\.io/tracking-id}' 2>/dev/null || true)"
 [ "${server_tracking%%:*}" = "argocd" ] && ok "argocd-server is managed by the argocd app" || bad "argocd-server is managed by the argocd app (got '$server_tracking')"
+
+expect_repo() {
+  local app="$1" want="$2" got
+  got="$(field "$app" '{.spec.source.repoURL}')"
+  [ "$got" = "$want" ] && ok "$app reads $want" || bad "$app reads $want (got '$got')"
+}
+expect_repo wallet "$OWNER_URL/wallet-deploy"
+expect_repo inventory "$OWNER_URL/inventory-deploy"
+expect_repo addons "$GITOPS_REPO"
+[ "$(field argocd '{.spec.sources[1].repoURL}')" = "$GITOPS_REPO" ] && ok "argocd app takes its values from platform-config" || bad "argocd app takes its values from platform-config"
 
 exit "$fail"

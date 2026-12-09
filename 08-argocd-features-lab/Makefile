@@ -1,7 +1,7 @@
 # Project 8 (Argo CD features lab on EKS): run from this folder (08-argocd-features-lab).
 #   make check test apply kubeconfig bootstrap      Teardown: make destroy
 # After bootstrap, Argo CD and the apps change only through the platform repo
-# (argocd-lab-gitops): commit there, then `make sync APP=...`.
+# (platform-config) and the team repos: commit there, then `make sync APP=...`.
 # Each terraform target shows its plan and asks for "yes" before changing anything.
 
 TF_DIR  := terraform/envs/dev
@@ -16,7 +16,7 @@ NAME   := $(call tfvar,name)
 TF := terraform -chdir=$(TF_DIR)
 
 # Argo CD chart for the first install only; after bootstrap the version lives
-# in the platform repo (argocd-lab-gitops/apps/argocd.yaml).
+# in the platform repo (platform-config/apps/argocd.yaml).
 ARGOCD_CHART   := 10.20.6
 ARGOCD_VERSION := v3.6.4
 
@@ -71,8 +71,11 @@ terminal-verify: ## Feature 30: web terminal on, admin may exec, server may crea
 argocd-password: ## Print the initial admin password
 	@kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
 
-argocd-ui: ## Open the UI at https://localhost:8080 (user admin); rerun after Argo CD restarts
-	kubectl -n argocd port-forward svc/argocd-server 8080:443
+argocd-ui: ## Open the UI at https://localhost:8080 (user admin); reconnects by itself, Ctrl-C to stop
+	@# kubectl 1.30+ port-forwards over WebSockets, which drop; use SPDY and reconnect on any drop.
+	@while true; do \
+	  KUBECTL_PORT_FORWARD_WEBSOCKETS=false kubectl -n argocd port-forward svc/argocd-server 8080:443 || true; \
+	  echo "port-forward dropped, reconnecting..."; sleep 1; done
 
 traffic: ## Send 20 requests to wallet and inventory, so their pod logs show something
 	kubectl run traffic --rm -i --restart=Never --quiet --image=curlimages/curl:8.11.1 -- \
