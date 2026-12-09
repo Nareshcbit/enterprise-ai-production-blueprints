@@ -15,3 +15,7 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd
+  syncPolicy:
+    automated:
+      selfHeal: true # a new file in apps/ becomes an app without a manual sync
+      prune: false   # removing a file from apps/ never deletes an app by itself
