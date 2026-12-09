@@ -48,11 +48,12 @@ give_repo_access() {
 }
 
 create_root_and_sync() {
-  step "Root Application: reads apps/ in platform-config"
+  step "Platform project, then the root Application (reads apps/ in platform-config)"
+  kubectl apply -f "$PROJECT_DIR/bootstrap/platform-project.yaml"
   kubectl apply -f "$PROJECT_DIR/bootstrap/root-app.yaml"
   "$PROJECT_DIR/scripts/sync.sh" root
   step "Argo CD takes over its own install, then the apps deploy"
-  "$PROJECT_DIR/scripts/sync.sh" argocd wallet inventory addons
+  "$PROJECT_DIR/scripts/sync.sh" projects argocd wallet inventory addons
 }
 
 forget_helm_release() {

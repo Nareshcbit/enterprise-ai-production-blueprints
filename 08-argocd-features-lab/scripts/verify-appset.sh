@@ -2,11 +2,11 @@
 # Checks feature 16 (ApplicationSet): the `tenants` ApplicationSet comes from Git
 # (via the `appsets` app), and every folder under platform-config/tenants/
 # became an Application that created that team's namespace, quota and limits.
-# TENANTS lists the folders expected now (default: payments search reporting).
+# TENANTS lists the folders expected now (default: payments search reporting wallet inventory).
 set -euo pipefail
 
 NS=argocd
-TENANTS="${TENANTS:-payments search reporting}"
+TENANTS="${TENANTS:-payments search reporting wallet inventory}"
 fail=0
 ok()  { printf '  ok    %s\n' "$1"; }
 bad() { printf '  FAIL  %s\n' "$1"; fail=1; }

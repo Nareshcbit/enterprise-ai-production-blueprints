@@ -3,6 +3,32 @@
 What we hit while building this lab, why it happened, and what we do now.
 Newest first. Add an entry whenever something surprises you.
 
+## Projects (feature 13)
+
+### One fence per team, and the platform owns the namespace
+- **Projects:**
+  - `wallet` and `inventory` may read only their own repo, deploy only to their own namespace, create no cluster-wide objects, and may not create ResourceQuota or LimitRange.
+  - `platform` holds root, Argo CD, add-ons, ApplicationSets, projects and tenants, and may do all of that.
+- **Namespaces:** the team namespaces and their quotas moved to tenant folders (`tenants/wallet`, `tenants/inventory`), so a team can't raise its own quota.
+- **`CreateNamespace=true`:** removed from wallet and inventory. A team project with no cluster-wide objects shouldn't create namespaces.
+- **Fences tested:** `make projects-verify` creates throwaway Applications in project wallet and checks they are refused:
+  - wallet into namespace `inventory`: `application destination server '…' and namespace 'inventory' do not match any of the allowed destinations in project 'wallet'`;
+  - wallet reading `inventory-deploy`: `… not permitted in project 'wallet'`.
+
+### Empty the default project, last
+- **What:** `projects/default.yaml` sets no repos, no destinations and no cluster objects, so an Application that forgets `project:` can't deploy anything.
+- **Order matters:**
+  1. Create the projects. Commit 1 left the apps on `default`.
+  2. Move root (`bootstrap/root-app.yaml`, by `kubectl apply`).
+  3. Commit 2 moves every app and empties `default`.
+- **Why:** emptying `default` first would have stopped every app until it moved.
+
+### The platform project is needed before Git can create it
+- **What:** `root` and the `projects` app live in project `platform`, so `platform` must exist before they sync. `bootstrap/platform-project.yaml` creates it once; the `projects` app then adopts it from `platform-config/projects/platform.yaml`. Keep the two files in step.
+
+### Reading AppProject fields back
+- **Gotcha:** an emptied list reads back as `[]` from `kubectl … -o jsonpath`, not as an empty string. Checks must accept both.
+
 ## Auto-sync (feature 8)
 
 ### What each part of the policy does

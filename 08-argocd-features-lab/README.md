@@ -9,7 +9,7 @@ It is laid out the way enterprises run Argo CD, in three layers:
 | Layer | Where | Changed by | Applied by |
 |---|---|---|---|
 | Infra: VPC, EKS, nodes | this folder, `terraform/` | a pull request here | `make apply` (Terraform) |
-| Bootstrap: install Argo CD once, repo access, the `root` app | this folder, `bootstrap/` + `make bootstrap` | rarely | `make bootstrap`, once per cluster |
+| Bootstrap: install Argo CD once, repo access, the `platform` project, the `root` app | this folder, `bootstrap/` + `make bootstrap` | rarely | `make bootstrap`, once per cluster |
 | Platform: Argo CD's own settings, every Application, add-ons | [`platform-config`](https://github.com/Nareshcbit/platform-config): `argocd/`, `apps/`, `addons/` | the platform team | Argo CD itself (the `root` and `argocd` apps) |
 | Apps: one repo per team | [`wallet-deploy`](https://github.com/Nareshcbit/wallet-deploy) (Helm), [`inventory-deploy`](https://github.com/Nareshcbit/inventory-deploy) (Kustomize) | each app team | Argo CD (the `wallet` and `inventory` apps) |
 
