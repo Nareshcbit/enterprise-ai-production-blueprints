@@ -17,7 +17,9 @@ done
 
 ready() { kubectl -n "$1" get deploy "$2" -o jsonpath='{.status.readyReplicas}' 2>/dev/null || true; }
 [ "$(ready wallet wallet)" = "1" ] && ok "wallet: 1 pod ready (values-dev.yaml)" || bad "wallet: 1 pod ready (values-dev.yaml)"
-[ "$(ready inventory inventory)" = "1" ] && ok "inventory: 1 pod ready (dev overlay)" || bad "inventory: 1 pod ready (dev overlay)"
+# Inventory's HPA owns its replica count (feature 18), so expect the HPA's minimum.
+inv_min="$(kubectl -n inventory get hpa inventory -o jsonpath='{.spec.minReplicas}' 2>/dev/null || echo 1)"
+[ "$(ready inventory inventory)" = "$inv_min" ] && ok "inventory: $inv_min pod(s) ready (HPA minimum)" || bad "inventory: $inv_min pod(s) ready (HPA minimum)"
 kubectl -n platform get configmap platform-settings >/dev/null 2>&1 && ok "addons: platform-settings ConfigMap" || bad "addons: platform-settings ConfigMap"
 
 exit "$fail"
