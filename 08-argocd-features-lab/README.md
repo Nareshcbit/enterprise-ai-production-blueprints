@@ -49,6 +49,42 @@ make verify                   # all checks
 make destroy        # deletes load balancers and volumes first, then everything else
 ```
 
+## Switch it off and on
+
+Everything that matters lives in Git, so the cluster is disposable.
+
+**Off** (`make destroy`, about 15 minutes, then $0 an hour):
+1. Stop `make argocd-ui` (Ctrl-C).
+2. `make destroy`:
+   1. deletes ApplicationSets, then Applications, so nothing re-creates objects;
+   2. deletes LoadBalancer Services, Ingresses and PVCs (AWS resources Terraform doesn't know about);
+   3. runs `terraform destroy` (asks for `yes`);
+   4. deletes any network interfaces the VPC CNI left behind.
+
+**On** (about 25 minutes):
+```sh
+make apply        # VPC + EKS + nodes
+make kubeconfig
+make bootstrap    # Argo CD, repo access, root; Git rebuilds the rest
+make argocd-password && make argocd-ui
+```
+
+| Survives `make destroy` | Gone |
+|---|---|
+| `platform-config`, `wallet-deploy`, `inventory-deploy` (the whole desired state) | the cluster, nodes, VPC, NAT gateway |
+| the GitHub App and its key (`~/.config/argocd-lab/`) | the admin password (a new one each boot) |
+| Terraform state (S3) and your local `terraform.tfvars`, `backend.hcl`, `bootstrap/*.env` | anything changed by hand in the cluster |
+
+If your public IP has changed, update `public_access_cidrs`
+in `terraform.tfvars` before `make apply`. The API only accepts your IP.
+
+**Not yet tested on a fresh cluster:** `make bootstrap` was last run before
+projects and tenants existed. It force-syncs `wallet` and `inventory` right
+after `root`, but their namespaces now come from the `tenant-*` apps, so that
+sync can fail with "namespace not found" and stop the script. If it does, wait
+until `tenant-wallet` and `tenant-inventory` are Synced, then run
+`make sync APP=argocd` and `make verify`. Auto-sync brings up the rest.
+
 ## Learnings
 
 What surprised us while building the lab, and what we do now: [LEARNINGS.md](LEARNINGS.md).

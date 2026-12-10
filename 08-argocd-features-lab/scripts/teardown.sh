@@ -17,7 +17,9 @@ step() { printf '\n==> %s\n' "$1"; }
 remove_kubernetes_owned_aws_resources() {
   aws eks describe-cluster --region "$REGION" --name "$NAME" >/dev/null 2>&1 || return 0
   aws eks update-kubeconfig --region "$REGION" --name "$NAME" >/dev/null
-  step "Kubernetes: deleting Argo CD Applications so they stop re-creating objects"
+  # ApplicationSets first: while one exists it re-creates the apps it generates.
+  step "Kubernetes: deleting Argo CD ApplicationSets, then Applications, so nothing re-creates objects"
+  kubectl delete applicationsets.argoproj.io --all -A --ignore-not-found --wait=true --timeout=5m 2>/dev/null || true
   kubectl delete applications.argoproj.io --all -A --ignore-not-found --wait=true --timeout=5m 2>/dev/null || true
   step "Kubernetes: deleting LoadBalancer Services and Ingresses (AWS load balancers)"
   kubectl get svc -A -o jsonpath='{range .items[?(@.spec.type=="LoadBalancer")]}{.metadata.namespace} {.metadata.name}{"\n"}{end}' |

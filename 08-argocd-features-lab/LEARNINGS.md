@@ -3,6 +3,17 @@
 What we hit while building this lab, why it happened, and what we do now.
 Newest first. Add an entry whenever something surprises you.
 
+## Switching the lab off
+
+### Delete ApplicationSets before Applications
+- **What:** `teardown.sh` deleted every Application, but the `tenants` ApplicationSet would have re-created the `tenant-*` apps straight away, and the script would have waited out its 5-minute timeout.
+- **Now:** it deletes ApplicationSets first, then Applications. On 2026-12-09 that removed `tenants` and all 13 apps in one pass. The `tenant-*` apps carry the resources finalizer, so their namespaces went with them. `argocd` has no finalizer, so Argo CD stayed up while the others were cleaned.
+- **Result:** `Destroy complete! Resources: 63 destroyed.` Afterwards there was no cluster, VPC, NAT gateway, Elastic IP, EBS volume, load balancer, EKS log group, KMS alias or IAM role left for `argocd-lab`.
+
+### Boot-up is documented but not re-tested
+- **What:** `make bootstrap` predates projects and tenants. It force-syncs `wallet` and `inventory` right after `root`, before `tenant-wallet` and `tenant-inventory` have created their namespaces, so it can stop with "namespace not found".
+- **Now:** the README gives the workaround: wait for the tenants, then `make sync APP=argocd` and `make verify`. The fix is to sync only `root` and `argocd` and then wait for every app to be Synced and Healthy. It's left for the next boot, where it can be tested.
+
 ## How a sync behaves (features 17–19)
 
 ### Sync waves and hooks: a failed migration leaves the running app alone
