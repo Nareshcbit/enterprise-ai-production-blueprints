@@ -11,6 +11,7 @@ spec:
   sourceRepos:
     - https://github.com/Nareshcbit/platform-config
     - https://argoproj.github.io/argo-helm
+    - https://kubernetes-sigs.github.io/metrics-server/
   destinations:
     - server: https://kubernetes.default.svc
       namespace: "*"

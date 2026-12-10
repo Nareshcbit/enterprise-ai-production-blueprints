@@ -3,6 +3,47 @@
 What we hit while building this lab, why it happened, and what we do now.
 Newest first. Add an entry whenever something surprises you.
 
+## How a sync behaves (features 17–19)
+
+### Sync waves and hooks: a failed migration leaves the running app alone
+- **The order on every Wallet sync**, from `wallet-deploy`:
+  1. `wallet-migrate` Job, a **PreSync** hook;
+  2. `wallet-config` ConfigMap, **wave −1**;
+  3. the Deployment and Service, wave 0;
+  4. `wallet-smoke-test` Job, a **PostSync** hook. It runs only once everything is Healthy and checks that the Service answers with the new version.
+- **Status messages follow the order:** `waiting for completion of hook …wallet-migrate`, then `waiting for healthy state of /ConfigMap/wallet-config`, then `waiting for completion of hook …wallet-smoke-test`, then `successfully synced`.
+- **Failure test:** we pushed version 1.5 with `migrate.fail: true`. The migration exited 1, the sync stopped, and Wallet kept serving `wallet 1.4`. The ConfigMap stayed at 1.4 because wave −1 never ran. With `migrate.fail: false`, 1.5 rolled out and the smoke test logged `wallet 1.5 answers`.
+- **Config changes need a restart trigger:** the version moved from the Deployment into the ConfigMap. A ConfigMap change doesn't restart pods by itself, so the pod template carries a `checksum/config` annotation (the standard Helm pattern).
+- **Hook clean-up:** `hook-delete-policy: BeforeHookCreation` keeps the last run's Job and logs for reading, and replaces it on the next sync.
+
+### A failed auto-sync retries, and holds up the fix
+- **What:** the failing migration was retried 5 times with growing back-off (`Retrying attempt #1 … #4`). The live operation shows `retry: {limit: 5}`, although `wallet.yaml` sets no `retry`.
+- **Effect:** the fixing commit was pushed during the retries and waited about 4 minutes, until they ran out. Only then did auto-sync pick up the new revision.
+- **Now:** to apply a fix sooner, terminate the running operation (UI: **Terminate**). Or set an explicit `syncPolicy.retry` with a lower limit for apps whose hooks can fail.
+
+### Self-heal is a selective sync, and skips hooks
+- **What:** after `make autosync-verify` hand-scaled wallet, self-heal synced only the Deployment. The operation listed the Deployment and the two hook Jobs, but no hook ran.
+- **Why it matters:** fixing drift doesn't re-run migrations or smoke tests. That's good for drift. But a check that reads "the last sync ran the hooks" depends on what ran before it, so `verify-sync-behaviour.sh` starts with a full sync of wallet.
+
+### ignoreDifferences: let the HPA own replicas
+- **Without it:** we pushed an HPA (min 2, max 3) while `overlays/dev` still said `replicas: 1`.
+  - Self-heal set the Deployment back to 1 (a partial sync of only the Deployment), and the HPA set 2 again about a second later: `New size: 2; reason: Current number of replicas below Spec.MinReplicas`, 5 times in 3 minutes.
+  - Each round removed a pod and started a new one, and the app sat OutOfSync in between.
+- **With it:** the change is in `platform-config/apps/inventory.yaml`:
+  - `ignoreDifferences` on Deployment `/spec/replicas` stops the diff;
+  - `RespectIgnoreDifferences=true` makes a sync leave the field alone too. Without it, every sync would still write `1`.
+  - Since then inventory stays Synced/Healthy at 2.
+- **The HPA needs metrics-server:** with no metrics, the HPA can't compute a size, and Argo CD shows it as Degraded. metrics-server is a platform add-on (`apps/metrics-server.yaml`, chart 3.14.0, in kube-system). The `platform` project had to allow its chart repo, in `projects/platform.yaml` and the bootstrap copy.
+- **Rule:** ignore only fields that a controller owns, like replicas under an HPA. Ignoring more hides real drift.
+
+### Sync options (feature 17)
+- **`ApplyOutOfSyncOnly=true` on the tenants:** a full sync of an in-sync tenant now applies nothing. Without the option it re-applied all three objects (`namespace/payments unchanged`, …).
+  - Self-heal already applies only the drifted objects, so the option only changes full syncs. On three objects it saves little; on apps with hundreds of objects it cuts API calls and sync time.
+- **`FailOnSharedResource=true` on wallet and inventory:** an app refuses to take over an object another app already tracks.
+  - Test: a throwaway Application pointed at `tenants/inventory` failed with a "shared resource" error, and `tenant-inventory` kept its quota.
+  - It guards a team repo that copies an object the platform owns (and similar mistakes).
+- **`CreateNamespace` and `ServerSideApply`** were already in use: `CreateNamespace` until the projects step, `ServerSideApply` on `argocd`.
+
 ## Projects (feature 13)
 
 ### One fence per team, and the platform owns the namespace

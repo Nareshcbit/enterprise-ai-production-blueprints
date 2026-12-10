@@ -3,3 +3,4 @@ terraform/modules/*/.terraform.lock.hcl
 
 # Account-specific bootstrap values (copy the .example file)
 bootstrap/github-app.env
+bootstrap/okta.env
